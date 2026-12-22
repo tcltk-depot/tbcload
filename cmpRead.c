@@ -2570,6 +2570,7 @@ static Tcl_Obj* ExtractProcBody(Tcl_Interp* interp, ByteCode* codePtr, Extractio
      */
 
     procPtr = (Proc*)Tcl_Alloc(sizeof(Proc));
+    memset(procPtr, 0, sizeof(Proc));
     procPtr->iPtr = NULL;
     procPtr->refCount = 0;
     procPtr->cmdPtr = NULL;
