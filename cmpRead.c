@@ -2544,19 +2544,20 @@ errorReturn:
 static Tcl_Obj* ExtractProcBody(Tcl_Interp* interp, ByteCode* codePtr, ExtractionEnv* envPtr)
 {
     Proc* procPtr;
+    Tcl_Obj* argsPtr;
     Tcl_Obj* bodyPtr;
     Tcl_Size i;
     CompiledLocal* localPtr;
+    int result;
 
     /*
-     * we need a bytecode Tcl_Obj to place in the proc. We bump its reference
-     * count because there will be a reference to it in the Proc.
-     * We also bump the reference count on the ByteCode because the object
+     * we need a bytecode Tcl_Obj to place in the proc. It must be unshared,
+     * or TclCreateProc will copy it and lose the bytecode.
+     * We bump the reference count on the ByteCode because the object
      * contains a reference to it.
      */
 
     bodyPtr = Tcl_NewStringObj(noSourceCode, -1);
-    Tcl_IncrRefCount(bodyPtr);
     Tcl_ObjInternalRep ir;
     ir.twoPtrValue.ptr1 = (void*)codePtr;
     ir.twoPtrValue.ptr2 = NULL;
@@ -2564,21 +2565,24 @@ static Tcl_Obj* ExtractProcBody(Tcl_Interp* interp, ByteCode* codePtr, Extractio
     codePtr->refCount++;
 
     /*
-     * allocate the proc struct and start populating it.
-     * We initialize the reference count on the Proc to 0 because
+     * let Tcl allocate the proc struct, because its size varies between
+     * patch releases, then populate it.
+     * We reset the reference count on the Proc to 0 because
      * ProcBodyNewObj will bump it when it creates a TclProProcBody Tcl_Obj.
      */
 
-    procPtr = (Proc*)Tcl_Alloc(sizeof(Proc));
-    memset(procPtr, 0, sizeof(Proc));
+    argsPtr = Tcl_NewObj();
+    Tcl_IncrRefCount(argsPtr);
+    result = TclCreateProc(interp, NULL, "", argsPtr, bodyPtr, &procPtr);
+    Tcl_DecrRefCount(argsPtr);
+    if (result != TCL_OK)
+    {
+        return NULL;
+    }
+
     procPtr->iPtr = NULL;
     procPtr->refCount = 0;
     procPtr->cmdPtr = NULL;
-    procPtr->bodyPtr = bodyPtr;
-    procPtr->numArgs = 0;
-    procPtr->numCompiledLocals = 0;
-    procPtr->firstLocalPtr = NULL;
-    procPtr->lastLocalPtr = NULL;
 
     if ((ExtractTclSize(interp, envPtr, &procPtr->numArgs) != TCL_OK) ||
         (ExtractTclSize(interp, envPtr, &procPtr->numCompiledLocals) != TCL_OK))
